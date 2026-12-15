@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教學空間</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Pannellum 360 全景套件 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"/>
+  <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              navy: '#273b64',     // 元智深藍
+              blue: '#0284c7',     // 互動亮藍
+              hover: '#001d4a',
+              light: '#f1f5f9',    // 溫潤米灰白底
+              border: '#e2e8f0'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 隱藏滾動條 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    
+    /* 點位微動態 */
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); opacity: 0.8; }
+      50% { transform: scale(1.4); opacity: 0; }
+      100% { transform: scale(0.95); opacity: 0; }
+    }
+    .pin-pulse {
+      animation: pulse-ring 2s cubic-bezier(0.455, 0.03, 0.515, 0.955) infinite;
+    }
+
+    /* 讓全校地圖與樓層平面圖都以「自身寬度」作為縮放基準 */
+    .map-scale-box {
+      container-type: inline-size;
+    }
+    .campus-dot {
+      width: clamp(15px, 3.2cqw, 20px);
+      height: clamp(15px, 3.2cqw, 20px);
+      font-size: clamp(9px, 1.7cqw, 11px);
+    }
+    .campus-label {
+      font-size: clamp(9px, 1.7cqw, 11px);
+      padding: clamp(1px, 0.35cqw, 2px) clamp(6px, 1.2cqw, 8px);
+    }
+    .room-badge {
+      font-size: clamp(8px, 3.2cqw, 10px);
+      padding: clamp(1.5px, 0.6cqw, 2px) clamp(5px, 2.2cqw, 8px);
+    }
+    .room-dot {
+      width: clamp(10px, 4.5cqw, 14px);
+      height: clamp(10px, 4.5cqw, 14px);
+    }
+  </style>
+</head>
+<body class="bg-white text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- 頂部頁首導覽 -->
+  <header class="bg-brand-navy text-white px-6 py-4 shadow-md sticky top-0 z-30 flex justify-between items-center">
+    <div class="flex items-center space-x-3">
+      <div>
+        <h1 class="text-base md:text-lg font-bold tracking-wide">元智大學 教學服務組</h1>
+        <p class="text-xs text-slate-300">教學空間與教室 360° 互動導覽</p>
+      </div>
+    </div>
+    
+    <!-- 麵包屑導覽與返回按鈕 -->
+    <div class="flex items-center space-x-2 text-xs">
+      <button id="navCampusBtn" onclick="goToLayer1()" class="text-slate-200 hover:text-white underline">全校地圖</button>
+      <span id="navDivider" class="text-slate-400 hidden">/</span>
+      <span id="navBuildingLabel" class="text-brand-blue font-bold hidden">一館</span>
+    </div>
+  </header>
+
+  <!-- 主操作區：動態切換 第一層 vs 第二層 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex flex-col">
+
+    <!-- ==================== 第一層：左清單＋右地圖雙向聯動版 ==================== -->
+    <section id="layerCampus" class="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start pt-2">
+      
+      <!-- 左側：極簡館別導覽清單 -->
+      <div class="lg:col-span-4 flex flex-col space-y-4">
+        <div class="pb-2 border-b border-slate-200">
+          <span class="text-[11px] font-bold text-brand-blue tracking-widest uppercase">CAMPUS DIRECTORY</span>
+          <h2 class="text-xl font-bold text-brand-navy mt-1">教學大樓空間導覽</h2>
+          <p class="text-xs text-slate-500 mt-1">點選教學大樓查看樓層與教室配置</p>
+        </div>
+
+        <!-- 館別按鈕列表 -->
+        <div class="flex flex-col space-y-2">
+          
+          <button id="btn-1" onclick="enterBuilding('一館')" 
+                  onmouseenter="highlightBuilding(1)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">1</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">一館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+          <button id="btn-2" onclick="enterBuilding('二館')" 
+                  onmouseenter="highlightBuilding(2)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">2</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">二館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+          <button id="btn-3" onclick="enterBuilding('三館')" 
+                  onmouseenter="highlightBuilding(3)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">3</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">三館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+          <button id="btn-5" onclick="enterBuilding('五館')" 
+                  onmouseenter="highlightBuilding(5)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">5</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">五館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+          <button id="btn-6" onclick="enterBuilding('六館')" 
+                  onmouseenter="highlightBuilding(6)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">6</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">六館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+          <button id="btn-7" onclick="enterBuilding('七館')" 
+                  onmouseenter="highlightBuilding(7)" onmouseleave="clearBuilding()"
+                  class="dir-btn group flex items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-blue hover:bg-blue-50/30 transition-all text-left">
+            <div class="flex items-center space-x-3">
+              <span class="dir-badge w-6 h-6 rounded-md bg-slate-100 text-slate-600 group-hover:bg-brand-navy group-hover:text-white text-xs font-bold flex items-center justify-center transition-colors">7</span>
+              <div class="text-sm font-bold text-slate-800 group-hover:text-brand-navy">七館</div>
+            </div>
+            <span class="text-xs text-slate-300 group-hover:text-brand-blue group-hover:translate-x-1 transition-all">→</span>
+          </button>
+
+        </div>
+      </div>
+
+      <!-- 右側：全校地圖 -->
+      <div class="lg:col-span-8 flex flex-col w-full">
+
+        <div id="campusMapContainer" class="map-scale-box relative inline-block w-full">
+          <img id="campusMapImg" 
+               src="./image/校園平面圖.jpg" 
+               alt="元智大學校園全景地圖" 
+               class="w-full h-auto block select-none pointer-events-none">
+
+          <!-- 1館 -->
+          <div onclick="enterBuilding('一館')"
+              onmouseenter="highlightBuilding(1)" onmouseleave="clearBuilding()"
+              style="top: 75.0%; left: 15.0%;"
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-1" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">1</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">一館</span>
+            </div>
+          </div>
+
+          <!-- 2館 -->
+          <div onclick="enterBuilding('二館')"
+              onmouseenter="highlightBuilding(2)" onmouseleave="clearBuilding()"
+              style="top: 39.0%; left: 33.9%;" 
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-2" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">2</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">二館</span>
+            </div>
+          </div>
+
+          <!-- 3館 -->
+          <div onclick="enterBuilding('三館')"
+              onmouseenter="highlightBuilding(3)" onmouseleave="clearBuilding()"
+              style="top: 71.5%; left: 34.0%;" 
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-3" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">3</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">三館</span>
+            </div>
+          </div>
+
+          <!-- 5館 -->
+          <div onclick="enterBuilding('五館')"
+              onmouseenter="highlightBuilding(5)" onmouseleave="clearBuilding()"
+              style="top: 35.5%; left: 19.0%;" 
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-5" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">5</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">五館</span>
+            </div>
+          </div>
+
+          <!-- 6館 -->
+          <div onclick="enterBuilding('六館')"
+              onmouseenter="highlightBuilding(6)" onmouseleave="clearBuilding()"
+              style="top: 55.5%; left: 10.6%;" 
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-6" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">6</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">六館</span>
+            </div>
+          </div>
+
+          <!-- 7館 -->
+          <div onclick="enterBuilding('七館')"
+              onmouseenter="highlightBuilding(7)" onmouseleave="clearBuilding()"
+              style="top: 73.0%; left: 42.5%;" 
+              class="absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center z-10 group">
+            <div id="pin-7" class="map-beacon relative flex flex-col items-center transition-transform duration-200">
+              <div class="relative flex items-center justify-center">
+                <div class="beacon-ring hidden w-9 h-9 rounded-full bg-brand-blue/40 animate-ping absolute"></div>
+                <div class="beacon-dot campus-dot relative rounded-full bg-[#bd4899] text-white font-bold flex items-center justify-center border-2 border-white shadow-md transition-colors">7</div>
+              </div>
+              <span class="beacon-label campus-label mt-1 rounded-full bg-white/95 text-brand-navy font-bold shadow-sm border border-slate-200/90 whitespace-nowrap transition-colors">七館</span>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- ==================== 地圖編號圖例對照區 ==================== -->
+        <div class="w-full mt-4 pt-4 border-t border-slate-200/80 text-xs">
+          
+          <!-- 1. 建築 Building -->
+          <div class="mb-3">
+            <div class="flex items-center justify-between mb-2.5">
+              <span class="font-bold text-brand-navy tracking-wide">建築編號對照 <span class="text-slate-400 font-normal">Building</span></span>
+              <span class="text-[11px] text-slate-400">對應地圖紫色編號</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 text-[11px] text-slate-700">
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">1</span><span>元智一館 <span class="text-slate-400">Yuan Ze Building 1</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">2</span><span>元智二館 <span class="text-slate-400">Yuan Ze Building 2</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">3</span><span>元智三館 <span class="text-slate-400">Yuan Ze Building 3</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">5</span><span>元智五館 <span class="text-slate-400">Yuan Ze Building 5</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">5A</span><span>圖書館 <span class="text-slate-400">Yuan Ze Library</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">5B</span><span>彥公廳 <span class="text-slate-400">Yan-Shi Hall</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">6</span><span>元智六館 <span class="text-slate-400">Yuan Ze Building 6</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">6A</span><span>有庠廳 <span class="text-slate-400">Yu-Ziang Hall</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">7</span><span>元智七館 <span class="text-slate-400">Yuan Ze Building 7</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">8</span><span>學生活動中心 <span class="text-slate-400">Student Activity Center</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">9</span><span>體育館 <span class="text-slate-400">Gymnasium</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">10</span><span>健康休閒中心 / 游泳池 <span class="text-slate-400">YZU Fitness Center / Swimming Pool</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">11</span><span>第一宿舍 <span class="text-slate-400">Dormitory 1</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">12</span><span>第二宿舍 <span class="text-slate-400">Dormitory 2</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">13</span><span>第三宿舍 <span class="text-slate-400">Dormitory 3</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">14</span><span>教授宿舍 <span class="text-slate-400">Faculty Housing</span></span></div>
+              <div class="flex items-center space-x-1.5 md:col-span-2 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-[#bd4899] text-white text-[9px] font-bold flex items-center justify-center shrink-0">15</span><span>元智科學園區 <span class="text-slate-400">Yuan Ze Science and Technology Micro Park</span></span></div>
+            </div>
+          </div>
+
+          <!-- 2. 校園設施 Facilities -->
+          <details class="group border border-slate-200/80 rounded-xl bg-slate-50/50 px-3.5 py-2">
+            <summary class="cursor-pointer list-none flex items-center justify-between text-[11px] font-bold text-slate-600 hover:text-brand-navy select-none">
+              <span>校園設施編號對照 <span class="text-slate-400 font-normal">Facilities</span></span>
+              <span class="text-brand-blue group-open:rotate-180 transition-transform">▼</span>
+            </summary>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-1.5 pt-2.5 mt-2 border-t border-slate-200/70 text-[11px] text-slate-700">
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">21</span><span>有庠紀念花園 <span class="text-slate-400">Yu-Ziang Memorial Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">22</span><span>枯山水禪園 <span class="text-slate-400">Zen Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">23</span><span>思新石 <span class="text-slate-400">Rock of Innovation</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">24</span><span>無限延續 <span class="text-slate-400">Infinite Extension Sculpture</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">25</span><span>哲學之道 <span class="text-slate-400">Philosopher's Walk</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">26</span><span>櫻花巷 <span class="text-slate-400">Sakura Walk</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">27</span><span>驛心坪 <span class="text-slate-400">Wandering Heart's Corner</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">28</span><span>春雨堂(教職員餐廳) <span class="text-slate-400">Faculty Cafeteria</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">29</span><span>元智花園 <span class="text-slate-400">Yuan Ze Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">30</span><span>戲綠塘 <span class="text-slate-400">Pond of Green Ripple</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">31</span><span>晴園 <span class="text-slate-400">Shining Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">32</span><span>星空劇場 <span class="text-slate-400">Starlight Theater</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">33</span><span>明理石 <span class="text-slate-400">Rock of Enlightenment</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">34</span><span>牡丹亭 <span class="text-slate-400">Peony Pavilion</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">35</span><span>網球場 <span class="text-slate-400">Tennis Court</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">36</span><span>運動場 <span class="text-slate-400">Sports Ground</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">37</span><span>溜冰場 <span class="text-slate-400">Skating Rink</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">38</span><span>壘球場 <span class="text-slate-400">Ballpark</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">39</span><span>籃球場 <span class="text-slate-400">Basketball Court</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">40</span><span>大門警衛室 <span class="text-slate-400">Campus Security Post</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">41</span><span>桂冠園 <span class="text-slate-400">Laurel Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">42</span><span>元智草堂 <span class="text-slate-400">Yuan Ze Hut</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">43</span><span>植生牆 <span class="text-slate-400">Vertical Garden</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">44</span><span>樂學廣場 <span class="text-slate-400">Discovery Plaza</span></span></div>
+              <div class="flex items-center space-x-1.5 whitespace-nowrap"><span class="w-4 h-4 rounded-full bg-orange-500 text-white text-[9px] font-bold flex items-center justify-center shrink-0">45</span><span>麥味登 <span class="text-slate-400">My Warm Day</span></span></div>
+            </div>
+          </details>
+
+        </div>
+      </div>
+    </section>
+
+
+    <!-- ==================== 第二層：館別樓層與教室配置 ==================== -->
+    <section id="layerBuilding" class="hidden flex flex-col space-y-4">
+      
+      <!-- 頂部返回與樓層切換列 -->
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-3 border-b border-slate-200">
+        <div class="flex items-center space-x-3">
+          <button onclick="goToLayer1()" class="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-600 transition-colors">
+            ← 返回全校地圖
+          </button>
+          <h2 id="buildingTitle" class="text-xl font-bold text-brand-navy">一館</h2>
+        </div>
+
+        <!-- 樓層切換按鈕群 -->
+        <div class="flex items-center space-x-2">
+          <span class="text-xs text-slate-400 mr-1">選擇樓層：</span>
+          <div id="floorTabContainer" class="flex space-x-1.5">
+            <!-- 由 JS 動態生成樓層按鈕 -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 主內容：左側 8 欄樓層平面圖 + 右側 4 欄教室清單 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        
+        <!-- 樓層平面圖互動區（與第一層統一看寬度等比例縮放） -->
+        <div class="lg:col-span-8 flex flex-col">
+          <div class="flex justify-between items-center mb-2">
+            <span id="floorMapTitle" class="text-sm font-bold text-slate-700">一館 · 1F 平面配置圖</span>
+          </div>
+          
+          <div class="w-full flex justify-center">
+            <div id="floorplanContainer" class="map-scale-box relative inline-block w-full max-w-2xl overflow-hidden">
+              <img id="floorplanImg" 
+                   src="./image/一館/一館一樓.png" 
+                   alt="樓層平面圖" 
+                   class="w-full h-auto block select-none">
+              
+              <!-- 教室點位標記層 -->
+              <div id="pinsOverlay" class="absolute inset-0"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 右側該樓層可借用教室清單 -->
+        <div class="lg:col-span-4 flex flex-col">
+          <div class="flex justify-between items-center mb-2 pb-2 border-b border-slate-100">
+            <span class="text-sm font-bold text-slate-700">可預約教室一覽</span>
+            <span id="roomCountBadge" class="text-xs bg-blue-50 text-brand-blue px-2.5 py-0.5 rounded-full font-semibold">共 5 間</span>
+          </div>
+          
+          <div id="floorRoomList" class="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+            <!-- 由 JS 動態生成教室卡片 -->
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 第三層：教室 360 環景與規格彈窗 ==================== -->
+  <div id="classroomModal" onclick="if(event.target === this) closeClassroomModal()" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 hidden flex items-center justify-center p-2 md:p-4 cursor-pointer">
+    <div class="bg-white w-[96vw] max-w-6xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
+      
+      <!-- 彈窗頂部欄 -->
+      <div class="px-5 py-3 bg-white border-b border-brand-border flex justify-between items-center shrink-0">
+        <div class="flex items-baseline space-x-3">
+          <h3 id="modalTitle" class="text-base md:text-lg font-bold text-brand-navy">R1102 階梯教室</h3>
+        </div>
+        <button onclick="closeClassroomModal()" class="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <!-- 彈窗內容主體 -->
+      <div class="flex-1 overflow-y-auto no-scrollbar flex flex-col">
+        <!-- 放大版 Pannellum 360 視窗 -->
+        <div id="panoramaViewer" class="w-full h-[60vh] md:h-[68vh] bg-black shrink-0"></div>
+
+        <!-- 底部緊湊規格列 -->
+        <div class="px-5 py-3.5 bg-slate-50 border-t border-brand-border grid grid-cols-1 md:grid-cols-4 gap-3 items-center shrink-0">
+          <div class="flex items-center space-x-2">
+            <span class="text-xs text-slate-400 font-medium">座位容納數：</span>
+            <span id="modalCapacity" class="text-sm font-bold text-brand-navy">--</span>
+          </div>
+          <div class="md:col-span-3 flex items-center space-x-2">
+            <span class="text-xs text-slate-400 font-medium shrink-0">配置多媒體設備：</span>
+            <span id="modalEquip" class="text-xs md:text-sm font-semibold text-slate-700">--</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 資料結構與三層流程邏輯 Script -->
+  <script>
+    // ==================== 1. 全校各館樓層與教室資料庫 ====================
+    const CAMPUS_DATA = {
+      '一館': {
+        name: '一館 Building 1',
+        floors: {
+          '1F': {
+            mapImage: './image/一館/一館一樓.png',
+            rooms: [
+              {
+                id: '1102',
+                name: '階梯/e化教室 Lecture Theater',
+                capacity: '120 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '70.5%', left: '11.8%' }
+              },
+              {
+                id: '1109',
+                name: 'e化教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '40%', left: '46.8%' }
+              },
+              {
+                id: '1111',
+                name: 'e化教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '40%', left: '57%' }
+              },
+              {
+                id: '1113',
+                name: 'e化教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '40%', left: '67.5%' }
+              },
+              {
+                id: '1115',
+                name: 'e化教室/自習教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '40%', left: '77.4%' }
+              }
+            ]
+          },
+          '2F': {
+            mapImage: './image/一館/一館二樓.png',
+            rooms: [
+              {
+                id: '1202',
+                name: 'e化教室/白板 Classroom/Whiteboard',
+                capacity: '50 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '47.2%', left: '32.3%' }
+              },
+              {
+                id: '1204',
+                name: 'e化教室/白板 Classroom/Whiteboard',
+                capacity: '50 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '47.2%', left: '42.4%' }
+              },
+              {
+                id: '1211',
+                name: 'e化教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '40.0%', left: '67.3%' }
+              },
+              {
+                id: '1213',
+                name: 'e化教室 Classroom',
+                capacity: '68 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '40.0%', left: '77.5%' }
+              }
+            ]
+          },
+          '4F': {
+            mapImage: './image/一館/一館四樓.png',
+            rooms: [
+              {
+                id: '1401A',
+                name: '階梯/(資工系) Lecture Theater',
+                capacity: '66 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '70.5%', left: '11.8%' }
+              },
+              {
+                id: '1401B',
+                name: '階梯/白板 Lecture Theater/Whiteboard',
+                capacity: '125 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '20.8%', left: '11.8%' }
+              }
+            ]
+          },
+          '5F': {
+            mapImage: './image/一館/一館五樓.png',
+            rooms: [
+              {
+                id: '1501A',
+                name: '階梯/e化教室(資管系) Lecture Theater',
+                capacity: '108 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '70.5%', left: '11.8%' }
+              },
+              {
+                id: '1501B',
+                name: '階梯/e化教室(資管系) Lecture Theater',
+                capacity: '104 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '20.8%', left: '11.8%' }
+              }
+            ]
+          }
+        }
+      },
+      '二館': {
+        name: '二館 Building 2',
+        floors: {
+          'B1': {
+            mapImage: './image/二館/二館地下一樓.png',
+            rooms: [
+              {
+                id: '2004',
+                name: 'PBL教室 PBL Classroom',
+                capacity: '38 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '65.4%', left: '79.4%' }
+              },
+              {
+                id: '2005',
+                name: 'PBL教室 PBL Classroom',
+                capacity: '30 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '75.8%', left: '69.3%' }
+              },
+              {
+                id: '2008',
+                name: '階梯教室/白板 Lecture Theater/Whiteboard',
+                capacity: '252 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '23.0%', left: '57.6%' }
+              },
+              {
+                id: '2010',
+                name: '創意實驗教室 Creative Classroom',
+                capacity: '40 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '52.9%', left: '33.8%' },
+                labelPos: 'bottom'
+              },
+              {
+                id: '2011',
+                name: '創意實驗教室 Creative Classroom',
+                capacity: '40 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '63.1%', left: '43.7%' },
+                labelPos: 'bottom'
+              }
+            ]
+          },
+          '1F': {
+            mapImage: './image/二館/二館一樓.png',
+            rooms: [
+              {
+                id: '2101',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '77.0%', left: '30.7%' }
+              },
+              {
+                id: '2102',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '66.2%', left: '20.3%' }
+              },
+              {
+                id: '2103',
+                name: 'e化教室 Classroom',
+                capacity: '54 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '34.2%', left: '18.8%' },
+                labelPos: 'bottom'
+              },
+              {
+                id: '2104',
+                name: 'e化教室 Classroom',
+                capacity: '54 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '26.8%', left: '26.1%' },
+                labelPos: 'bottom'
+              },
+              {
+                id: '2105',
+                name: 'e化教室/自習教室 Classroom',
+                capacity: '54 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '20.0%', left: '32.7%' },
+                labelPos: 'bottom'
+              },
+              {
+                id: '2111',
+                name: 'e化教室 Classroom',
+                capacity: '48 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '78.2%', left: '67.8%' }
+              },
+              {
+                id: '2112',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '34.0%', left: '67%' }
+              },
+              {
+                id: '2113',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '23.9%', left: '56.9%' }
+              },
+              {
+                id: '2115',
+                name: '階梯教室/白板 Lecture Theater/Whiteboard',
+                capacity: '130 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '53.5%', left: '32.0%' },
+                labelPos: 'bottom'
+              }
+            ]
+          },
+          '4F': {
+            mapImage: './image/二館/二館四樓.png',
+            rooms: [
+              {
+                id: '2423',
+                name: 'e化教室/白板 Classroom/Whiteboard',
+                capacity: '70 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '33.2%', left: '66.6%' }
+              },
+              {
+                id: '2425',
+                name: 'e化教室/白板 Classroom/Whiteboard',
+                capacity: '70 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '22.2%', left: '56.2%' }
+              }
+            ]
+          },
+          '6F': {
+            mapImage: './image/二館/二館六樓.png',
+            rooms: [
+              {
+                id: '2601',
+                name: '視聽教室/白板 Classroom/Whiteboard',
+                capacity: '70 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '79.8%', left: '34.1%' }
+              },
+              {
+                id: '2602',
+                name: 'e化教室/黑板 Classroom',
+                capacity: '20 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '72.5%', left: '27.1%' }
+              },
+              {
+                id: '2603',
+                name: 'e化教室/黑板 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '64.8%', left: '20.4%' }
+              },
+              {
+                id: '2619',
+                name: 'e化教室/黑板 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '65.0%', left: '81.6%' }
+              },
+              {
+                id: '2620',
+                name: 'e化教室/白板 Classroom/Whiteboard',
+                capacity: '20 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '72.5%', left: '74.5%' }
+              },
+              {
+                id: '2621',
+                name: 'e化教室/黑板 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '79.4%', left: '68.2%' }
+              }
+            ]
+          }
+        }
+      },
+      '三館': {
+        name: '三館 Building 3',
+        floors: {
+          '1F': {
+            mapImage: './image/三館/三館一樓.png',
+            rooms: [
+              {
+                id: '3101',
+                name: 'e化教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '30.0%', left: '20.0%' }
+              },
+              {
+                id: '3102',
+                name: 'e化教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '30.0%', left: '35.0%' }
+              },
+              {
+                id: '3103',
+                name: 'e化教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '30.0%', left: '50.0%' }
+              },
+              {
+                id: '3104',
+                name: 'e化教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '30.0%', left: '65.0%' }
+              },
+              {
+                id: '3105',
+                name: 'e化教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '30.0%', left: '80.0%' }
+              },
+              {
+                id: '3107',
+                name: 'e化教室/自習教室 Classroom',
+                capacity: '81 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '65.0%', left: '25.0%' }
+              },
+              {
+                id: '3110',
+                name: '階梯/e化教室 Lecture Theater',
+                capacity: '143 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '65.0%', left: '45.0%' }
+              },
+              {
+                id: '3112',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '65.0%', left: '65.0%' }
+              },
+              {
+                id: '3114',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '65.0%', left: '80.0%' }
+              }
+            ]
+          },
+          '2F': {
+            mapImage: './image/三館/三館二樓.png',
+            rooms: [
+              {
+                id: '3207',
+                name: 'e化教室 Classroom',
+                capacity: '45 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '35.0%', left: '25.0%' }
+              },
+              {
+                id: '3208',
+                name: '階梯教室/白板 Lecture Theater/Whiteboard',
+                capacity: '143 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '35.0%', left: '50.0%' }
+              },
+              {
+                id: '3209',
+                name: 'e化教室 Classroom',
+                capacity: '45 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '35.0%', left: '75.0%' }
+              },
+              {
+                id: '3212',
+                name: 'e化教室 Classroom',
+                capacity: '45 人',
+                equipment: '單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '65.0%', left: '25.0%' }
+              },
+              {
+                id: '3214',
+                name: 'e化教室 Classroom',
+                capacity: '45 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '65.0%', left: '50.0%' }
+              },
+              {
+                id: '3216',
+                name: 'e化教室 Classroom',
+                capacity: '70 人',
+                equipment: '黑板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '65.0%', left: '75.0%' }
+              }
+            ]
+          },
+          '3F': {
+            mapImage: './image/三館/三館三樓.png',
+            rooms: [
+              {
+                id: '3302',
+                name: 'PBL教室 PBL Classroom',
+                capacity: '65 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '45.0%', left: '25.0%' }
+              },
+              {
+                id: '3304',
+                name: 'PBL教室 PBL Classroom',
+                capacity: '70 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '45.0%', left: '45.0%' }
+              },
+              {
+                id: '3306',
+                name: 'PBL教室 PBL Classroom',
+                capacity: '70 人',
+                equipment: '黑板、白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '45.0%', left: '65.0%' }
+              },
+              {
+                id: '3310',
+                name: 'PBL教室/白板 PBL Classroom/Whiteboard',
+                capacity: '70 人',
+                equipment: '白板、單槍、電腦、DVD',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '45.0%', left: '80.0%' }
+              }
+            ]
+          }
+        }
+      },
+      '五館': {
+        name: '五館',
+        floors: {
+          '2F': {
+            mapImage: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80',
+            rooms: [
+              {
+                id: 'R5201',
+                name: '階梯綜合教室',
+                capacity: '90 人',
+                equipment: '雙槍投影機、無線麥克風*2、固定式階梯座席',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '38%', left: '32%' }
+              },
+              {
+                id: 'R5202',
+                name: '專業研討室',
+                capacity: '45 人',
+                equipment: '單投影機、分組討論拼桌、白板',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '56%', left: '68%' }
+              }
+            ]
+          },
+          '3F': {
+            mapImage: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80',
+            rooms: [
+              {
+                id: 'R5301',
+                name: '多媒體電腦教室',
+                capacity: '60 人',
+                equipment: '高階工作站 60 台、教學廣播系統、雙投影',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '45%', left: '50%' }
+              }
+            ]
+          }
+        }
+      },
+      '六館': {
+        name: '六館',
+        floors: {
+          '1F': {
+            mapImage: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80',
+            rooms: [
+              {
+                id: 'R6101',
+                name: '國際會議廳',
+                capacity: '180 人',
+                equipment: '劇院級音響、舞台 LED 電視牆、專業主控室',
+                panoUrl: 'https://pannellum.org/images/cerro-toco-0.jpg',
+                pos: { top: '50%', left: '50%' }
+              }
+            ]
+          }
+        }
+      },
+      '七館': {
+        name: '七館',
+        floors: {
+          '1F': {
+            mapImage: 'https://images.unsplash.com/photo-1577495508048-b635879837f1?auto=format&fit=crop&w=1200&q=80',
+            rooms: [
+              {
+                id: 'R7101',
+                name: '個案教學教室',
+                capacity: '70 人',
+                equipment: 'U型哈佛個案座席、多視角錄播鏡頭、智慧白板',
+                panoUrl: 'https://pannellum.org/images/alma.jpg',
+                pos: { top: '50%', left: '50%' }
+              }
+            ]
+          }
+        }
+      }
+    };
+
+    let selectedBuilding = null;
+    let selectedFloor = null;
+    let viewerInstance = null;
+
+    // ==================== 2. 第一層：左清單與右地圖雙向聯動 ====================
+    function highlightBuilding(num) {
+      clearBuilding();
+      const pin = document.getElementById('pin-' + num);
+      if (pin) {
+        pin.classList.add('scale-110', 'z-20');
+        const ring = pin.querySelector('.beacon-ring');
+        if (ring) ring.classList.remove('hidden');
+        const dot = pin.querySelector('.beacon-dot');
+        if (dot) {
+          dot.classList.remove('bg-[#bd4899]');
+          dot.classList.add('bg-brand-navy');
+        }
+        const label = pin.querySelector('.beacon-label');
+        if (label) {
+          label.classList.remove('bg-white/95', 'text-brand-navy', 'border-slate-200/90');
+          label.classList.add('bg-brand-navy', 'text-white', 'border-brand-navy');
+        }
+      }
+      
+      const btn = document.getElementById('btn-' + num);
+      if (btn) {
+        btn.classList.add('border-brand-blue', 'bg-blue-50/40');
+        const badge = btn.querySelector('.dir-badge');
+        if (badge) {
+          badge.classList.remove('bg-slate-100', 'text-slate-600');
+          badge.classList.add('bg-brand-navy', 'text-white');
+        }
+      }
+    }
+
+    function clearBuilding() {
+      document.querySelectorAll('.map-beacon').forEach(pin => {
+        pin.classList.remove('scale-110', 'z-20');
+        const ring = pin.querySelector('.beacon-ring');
+        if (ring) ring.classList.add('hidden');
+        const dot = pin.querySelector('.beacon-dot');
+        if (dot) {
+          dot.classList.add('bg-[#bd4899]');
+          dot.classList.remove('bg-brand-navy');
+        }
+        const label = pin.querySelector('.beacon-label');
+        if (label) {
+          label.classList.add('bg-white/95', 'text-brand-navy', 'border-slate-200/90');
+          label.classList.remove('bg-brand-navy', 'text-white', 'border-brand-navy');
+        }
+      });
+
+      document.querySelectorAll('.dir-btn').forEach(btn => {
+        btn.classList.remove('border-brand-blue', 'bg-blue-50/40');
+        const badge = btn.querySelector('.dir-badge');
+        if (badge) {
+          badge.classList.add('bg-slate-100', 'text-slate-600');
+          badge.classList.remove('bg-brand-navy', 'text-white');
+        }
+      });
+    }
+
+    // ==================== 3. 層級切換核心邏輯 ====================
+    function goToLayer1(isFromHistory = false) {
+      selectedBuilding = null;
+      selectedFloor = null;
+      
+      document.getElementById('layerCampus').classList.remove('hidden');
+      document.getElementById('layerBuilding').classList.add('hidden');
+      
+      document.getElementById('navDivider').classList.add('hidden');
+      document.getElementById('navBuildingLabel').classList.add('hidden');
+
+      if (!isFromHistory) {
+        history.pushState({ layer: 1 }, '', window.location.pathname);
+      }
+    }
+
+    function enterBuilding(bldgKey, isFromHistory = false) {
+      if (!CAMPUS_DATA[bldgKey]) return;
+      selectedBuilding = bldgKey;
+      
+      const availableFloors = Object.keys(CAMPUS_DATA[bldgKey].floors);
+      selectedFloor = availableFloors[0];
+
+      document.getElementById('layerCampus').classList.add('hidden');
+      document.getElementById('layerBuilding').classList.remove('hidden');
+
+      document.getElementById('navDivider').classList.remove('hidden');
+      const bldgLabel = document.getElementById('navBuildingLabel');
+      bldgLabel.innerText = selectedBuilding;
+      bldgLabel.classList.remove('hidden');
+
+      document.getElementById('buildingTitle').innerText = CAMPUS_DATA[bldgKey].name;
+
+      renderFloorTabs();
+      renderFloorContent();
+
+      if (!isFromHistory) {
+        history.pushState({ layer: 2, building: bldgKey }, '', '#' + encodeURIComponent(bldgKey));
+      }
+    }
+
+    // ==================== 4. 第二層：渲染樓層按鈕、圖面與教室點位 ====================
+    function renderFloorTabs() {
+      const container = document.getElementById('floorTabContainer');
+      container.innerHTML = '';
+      const floors = Object.keys(CAMPUS_DATA[selectedBuilding].floors);
+
+      floors.forEach(fl => {
+        const btn = document.createElement('button');
+        const isActive = fl === selectedFloor;
+        btn.className = `px-3.5 py-1 text-xs font-bold rounded-lg transition-all ${
+          isActive 
+            ? 'bg-brand-navy text-white shadow-sm' 
+            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+        }`;
+        btn.innerText = fl;
+        btn.onclick = () => {
+          selectedFloor = fl;
+          renderFloorTabs();
+          renderFloorContent();
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function renderFloorContent() {
+      const floorData = CAMPUS_DATA[selectedBuilding].floors[selectedFloor];
+      
+      document.getElementById('floorMapTitle').innerText = `${selectedBuilding} · ${selectedFloor} 平面配置圖`;
+      document.getElementById('floorplanImg').src = floorData.mapImage;
+      document.getElementById('roomCountBadge').innerText = `共 ${floorData.rooms.length} 間教室`;
+
+      const roomList = document.getElementById('floorRoomList');
+      roomList.innerHTML = '';
+
+      const pinsOverlay = document.getElementById('pinsOverlay');
+      pinsOverlay.innerHTML = '';
+
+      floorData.rooms.forEach(room => {
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-xl border border-brand-border hover:border-brand-blue hover:bg-blue-50/30 cursor-pointer transition-all flex justify-between items-center group';
+        card.onclick = () => openRoomModal(room);
+        card.innerHTML = `
+          <div>
+            <div class="font-bold text-xs md:text-sm text-slate-800 group-hover:text-brand-navy">${room.id} ${room.name}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${room.capacity} · 點擊看設備與全景</div>
+          </div>
+          <span class="text-xs text-brand-blue font-semibold group-hover:translate-x-0.5 transition-transform shrink-0 ml-2 whitespace-nowrap">360° →</span>
+        `;
+        roomList.appendChild(card);
+
+        const pin = document.createElement('div');
+        pin.className = 'absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer pointer-events-auto flex flex-col items-center group';
+        pin.style.top = room.pos.top;
+        pin.style.left = room.pos.left;
+        pin.onclick = () => openRoomModal(room);
+
+        const isBottom = room.labelPos === 'bottom';
+        const badgeHtml = `
+          <div class="room-badge bg-brand-navy text-white font-bold rounded-md shadow-md group-hover:bg-brand-blue transition-colors whitespace-nowrap ${isBottom ? 'mt-0.5' : ''}">
+            ${room.id}
+          </div>`;
+        const dotHtml = `
+          <div class="relative flex items-center justify-center ${isBottom ? '' : 'mt-0.5'}">
+            <div class="room-dot bg-brand-blue rounded-full border-2 border-white shadow"></div>
+            <div class="room-dot bg-brand-blue rounded-full pin-pulse absolute"></div>
+          </div>`;
+
+        pin.innerHTML = isBottom ? (dotHtml + badgeHtml) : (badgeHtml + dotHtml);
+        pinsOverlay.appendChild(pin);
+      });
+    }
+
+    // ==================== 5. 第三層：開啟與關閉 360 環景彈窗 ====================
+    function openRoomModal(room, isFromHistory = false) {
+      document.getElementById('modalTitle').innerText = `${room.id} ${room.name}`;
+      document.getElementById('modalCapacity').innerText = room.capacity;
+      document.getElementById('modalEquip').innerText = room.equipment;
+
+      const modal = document.getElementById('classroomModal');
+      modal.classList.remove('hidden');
+
+      if (!isFromHistory) {
+        history.pushState(
+          { layer: 3, building: selectedBuilding, floor: selectedFloor, roomId: room.id },
+          '',
+          '#' + encodeURIComponent(selectedBuilding + '-' + room.id)
+        );
+      }
+
+      setTimeout(() => {
+        if (viewerInstance) {
+          viewerInstance.destroy();
+        }
+        viewerInstance = pannellum.viewer('panoramaViewer', {
+          type: 'equirectangular',
+          panorama: room.panoUrl,
+          autoLoad: true,
+          showControls: true
+        });
+      }, 100);
+    }
+
+    function closeClassroomModal() {
+      const modal = document.getElementById('classroomModal');
+      modal.classList.add('hidden');
+      if (viewerInstance) {
+        viewerInstance.destroy();
+        viewerInstance = null;
+      }
+    }
+
+    // ==================== 6. 監聽瀏覽器左上角「上一頁 (←)」 ====================
+    window.addEventListener('popstate', function(event) {
+      const modal = document.getElementById('classroomModal');
+      if (modal && !modal.classList.contains('hidden')) {
+        closeClassroomModal();
+        return;
+      }
+
+      if (event.state && event.state.layer === 2 && event.state.building) {
+        enterBuilding(event.state.building, true);
+      } else {
+        goToLayer1(true);
+      }
+    });
+
+    // 按鍵盤 ESC 鍵也可關閉 360 環景彈窗
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape') {
+        const modal = document.getElementById('classroomModal');
+        if (modal && !modal.classList.contains('hidden')) {
+          closeClassroomModal();
+        }
+      }
+    });
+
+    // 初始化瀏覽器歷史狀態
+    history.replaceState({ layer: 1 }, '', window.location.pathname);
+  
+    // 【暫時調座標小工具：點平面圖自動複製 top/left，調完刪除】
+    document.getElementById('floorplanContainer').addEventListener('click', function(e) {
+      e.stopPropagation(); // 暫時攔截藍點點擊，不會誤開 360 環景彈窗
+      const rect = this.getBoundingClientRect();
+      const left = ((e.clientX - rect.left) / rect.width * 100).toFixed(1);
+      const top = ((e.clientY - rect.top) / rect.height * 100).toFixed(1);
+      const result = `pos: { top: '${top}%', left: '${left}%' }`;
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(result).catch(() => {});
+      }
+      prompt('已算好座標，直接按 Ctrl + C 複製：', result);
+    }, true);
+  
+  </script>
+</body>
+</html>
